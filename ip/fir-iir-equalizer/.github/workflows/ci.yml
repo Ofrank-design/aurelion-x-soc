@@ -1,0 +1,25 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GHDL and Python packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ghdl make python3-numpy python3-scipy
+          ghdl --version | head -1
+      - name: Unit tests, simulation and synthesis elaboration
+        run: make test
+      - name: Generated files are up to date
+        run: |
+          make coeffs vectors
+          git diff --exit-code -- rtl/eq_coeffs_pkg.vhd docs/COEFFICIENTS.md sim/vectors
+      - name: Testbenches catch injected RTL bugs
+        run: scripts/mutation_check.sh

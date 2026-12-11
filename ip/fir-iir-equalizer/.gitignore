@@ -1,0 +1,26 @@
+# simulation and synthesis output
+build/
+*.ghw
+*.vcd
+*.o
+work-obj*.cf
+# Vivado
+vivado*.jou
+vivado*.log
+vivado*.str
+*.xpr
+.Xil/
+*.runs/
+*.cache/
+*.hw/
+*.ip_user_files/
+*.sim/
+# Python
+__pycache__/
+*.pyc
+.venv/
+# editors and OS
+.vscode/
+.idea/
+.DS_Store
+*.swp

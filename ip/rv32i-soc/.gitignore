@@ -1,0 +1,8 @@
+build/
+*.vcd
+*.o
+*.elf
+*.bin
+*.log
+__pycache__/
+keys/

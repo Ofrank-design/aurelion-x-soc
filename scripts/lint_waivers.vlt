@@ -1,0 +1,6 @@
+`verilator_config
+// GHDL-generated Verilog (build/dsp/eq_top.v) is exported code, not hand-written: do not lint it.
+lint_off -file "*/dsp/eq_top.v"
+lint_off -file "*/noc/packet_router.v"
+lint_off -file "*/crypto/aes_gcm_engine.v"
+lint_off -rule UNOPTFLAT -file "*/crypto/aes_gcm_engine.v"

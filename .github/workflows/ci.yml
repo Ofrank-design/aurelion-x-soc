@@ -1,0 +1,14 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y iverilog verilator ghdl yosys yosys-plugin-ghdl gcc-riscv64-unknown-elf unzip python3-pip && pip install cryptography pyhsslms
+      - name: sv2v 0.0.13
+        run: |
+          curl -sSL -o sv2v.zip https://github.com/zachjs/sv2v/releases/download/v0.0.13/sv2v-Linux.zip
+          unzip -q sv2v.zip && sudo cp sv2v-Linux/sv2v /usr/local/bin/
+      - run: make test
+      - run: make ip-tests

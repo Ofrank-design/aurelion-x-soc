@@ -1,0 +1,884 @@
+{
+ "_comment": "Single authoritative address map. Run `make gen` to regenerate rtl/pkg/aurelion_map_pkg.sv, fw/include/aurelion_map.h and docs/spec/address-map.md. Addresses follow blueprint section 4.8 (examples there, frozen here for I2).",
+ "memories": [
+  {
+   "name": "ROM",
+   "base": "0x00000000",
+   "span": "0x00010000",
+   "inst_bytes": 16384,
+   "note": "Boot ROM, read-only at runtime. Decode span 64 KiB, instantiated 16 KiB."
+  },
+  {
+   "name": "SRAM",
+   "base": "0x10000000",
+   "span": "0x00040000",
+   "inst_bytes": 16384,
+   "note": "On-chip SRAM. Decode span 256 KiB, instantiated 16 KiB."
+  }
+ ],
+ "window": {
+  "name": "AXI",
+  "base": "0x40000000",
+  "span": "0x01000000"
+ },
+ "slaves": [
+  {
+   "name": "UART",
+   "base": "0x40000000",
+   "span": "0x1000",
+   "note": "Console, 8N1, 1-byte buffers",
+   "regs": [
+    {
+     "name": "TXDATA",
+     "off": "0x00",
+     "access": "WO",
+     "desc": "[7:0] byte to send; dropped and TX_OVR set if busy"
+    },
+    {
+     "name": "RXDATA",
+     "off": "0x04",
+     "access": "RO",
+     "desc": "[7:0] received byte; read clears RX_VALID"
+    },
+    {
+     "name": "STATUS",
+     "off": "0x08",
+     "access": "RW1C",
+     "desc": "[0] TX_BUSY [1] RX_VALID [2] RX_OVR* [3] TX_OVR* [4] FRAME_ERR* (*write 1 to clear)"
+    },
+    {
+     "name": "BAUDDIV",
+     "off": "0x0C",
+     "access": "RW",
+     "desc": "[15:0] clocks per bit (min 4)"
+    },
+    {
+     "name": "IRQ_EN",
+     "off": "0x10",
+     "access": "RW",
+     "desc": "[0] RX_VALID irq [1] TX_EMPTY irq"
+    }
+   ]
+  },
+  {
+   "name": "GPIO",
+   "base": "0x40001000",
+   "span": "0x1000",
+   "note": "32 pins",
+   "regs": [
+    {
+     "name": "OUT",
+     "off": "0x00",
+     "access": "RW",
+     "desc": "output latch"
+    },
+    {
+     "name": "DIR",
+     "off": "0x04",
+     "access": "RW",
+     "desc": "1 = output"
+    },
+    {
+     "name": "IN",
+     "off": "0x08",
+     "access": "RO",
+     "desc": "synchronized pin state"
+    },
+    {
+     "name": "SET",
+     "off": "0x0C",
+     "access": "WO",
+     "desc": "write 1 sets OUT bits"
+    },
+    {
+     "name": "CLR",
+     "off": "0x10",
+     "access": "WO",
+     "desc": "write 1 clears OUT bits"
+    },
+    {
+     "name": "IRQ_EN",
+     "off": "0x14",
+     "access": "RW",
+     "desc": "rising-edge interrupt enable per pin"
+    },
+    {
+     "name": "IRQ_ST",
+     "off": "0x18",
+     "access": "RW1C",
+     "desc": "rising-edge status per pin, write 1 to clear"
+    }
+   ]
+  },
+  {
+   "name": "TIMER",
+   "base": "0x40002000",
+   "span": "0x1000",
+   "note": "64-bit free-running timer + compare; irq drives CPU MTIP",
+   "regs": [
+    {
+     "name": "MTIME_LO",
+     "off": "0x00",
+     "access": "RW",
+     "desc": "timer low"
+    },
+    {
+     "name": "MTIME_HI",
+     "off": "0x04",
+     "access": "RW",
+     "desc": "timer high"
+    },
+    {
+     "name": "CMP_LO",
+     "off": "0x08",
+     "access": "RW",
+     "desc": "compare low (reset: all ones)"
+    },
+    {
+     "name": "CMP_HI",
+     "off": "0x0C",
+     "access": "RW",
+     "desc": "compare high (reset: all ones)"
+    },
+    {
+     "name": "CTRL",
+     "off": "0x10",
+     "access": "RW",
+     "desc": "[0] count enable (reset 1)"
+    }
+   ]
+  },
+  {
+   "name": "IRQC",
+   "base": "0x40003000",
+   "span": "0x1000",
+   "note": "Level interrupt aggregator; output drives CPU MEIP",
+   "regs": [
+    {
+     "name": "RAW",
+     "off": "0x00",
+     "access": "RO",
+     "desc": "live source levels: [0] UART [1] GPIO [2] DMA [7:3] reserved"
+    },
+    {
+     "name": "ENABLE",
+     "off": "0x04",
+     "access": "RW",
+     "desc": "per source enable"
+    },
+    {
+     "name": "ACTIVE",
+     "off": "0x08",
+     "access": "RO",
+     "desc": "RAW & ENABLE"
+    }
+   ]
+  },
+  {
+   "name": "DMA",
+   "base": "0x40004000",
+   "span": "0x1000",
+   "note": "Single-channel descriptor DMA (descriptor layout v1, see docs/spec/dma.md)",
+   "regs": [
+    {
+     "name": "CTRL",
+     "off": "0x00",
+     "access": "RW",
+     "desc": "[0] START (write 1, self-clearing) [1] ABORT (write 1) [2] IRQ_EN (stored)"
+    },
+    {
+     "name": "STATUS",
+     "off": "0x04",
+     "access": "RW1C",
+     "desc": "[0] BUSY [1] DONE* [2] ERR* [3] START_IGNORED* [11:8] ERR_CODE [23:16] CHAIN_POS (*write 1 to clear; clearing ERR clears ERR_CODE)"
+    },
+    {
+     "name": "DESC_PTR",
+     "off": "0x08",
+     "access": "RW",
+     "desc": "first descriptor address, 16-byte aligned, inside the window (locked while BUSY)"
+    },
+    {
+     "name": "WIN_BASE",
+     "off": "0x0C",
+     "access": "RW",
+     "desc": "access window start (reset: SRAM base); effective window is clamped to SRAM"
+    },
+    {
+     "name": "WIN_LIMIT",
+     "off": "0x10",
+     "access": "RW",
+     "desc": "access window end, exclusive (reset: SRAM end)"
+    },
+    {
+     "name": "IRQ_THRESH",
+     "off": "0x14",
+     "access": "RW",
+     "desc": "descriptors with IRQ flag per DONE event, 0 treated as 1 (reset 1)"
+    },
+    {
+     "name": "COMPLETED",
+     "off": "0x18",
+     "access": "RO",
+     "desc": "descriptors completed since reset"
+    },
+    {
+     "name": "ERR_ADDR",
+     "off": "0x1C",
+     "access": "RO",
+     "desc": "offending address or value of the last error"
+    },
+    {
+     "name": "TIMEOUT",
+     "off": "0x20",
+     "access": "RW",
+     "desc": "stream stall limit in clocks, 0 = disabled"
+    },
+    {
+     "name": "BYTES",
+     "off": "0x24",
+     "access": "RO",
+     "desc": "bytes moved by completed descriptors since reset"
+    },
+    {
+     "name": "VERSION",
+     "off": "0x28",
+     "access": "RO",
+     "desc": "descriptor layout version (1)"
+    }
+   ]
+  },
+  {
+   "name": "DSP",
+   "base": "0x40005000",
+   "span": "0x1000",
+   "note": "FIR + biquad equalizer (fir-iir-equalizer VHDL via GHDL Verilog export) on the DMA stream path",
+   "regs": [
+    {
+     "name": "ID",
+     "off": "0x00",
+     "access": "RO",
+     "desc": "0xD5000001"
+    },
+    {
+     "name": "CTRL",
+     "off": "0x04",
+     "access": "RW",
+     "desc": "[0] ROUTE: 1 sends the DMA streams through the equalizer, 0 uses the external stream ports. [1] SOFT_RESET: write 1 to reset the equalizer and flush the adapter (self-clearing). Change only while the DMA is idle."
+    },
+    {
+     "name": "STATUS",
+     "off": "0x08",
+     "access": "RO",
+     "desc": "[0] OVERRUN (sticky, equalizer timing contract broken, should stay 0) [1] OUT_VALID (result waiting) [8:4] IN_FLIGHT samples accepted but not yet read out"
+    },
+    {
+     "name": "IN_COUNT",
+     "off": "0x0C",
+     "access": "RO",
+     "desc": "samples accepted since reset or SOFT_RESET"
+    },
+    {
+     "name": "OUT_COUNT",
+     "off": "0x10",
+     "access": "RO",
+     "desc": "results read out by the DMA since reset or SOFT_RESET"
+    }
+   ]
+  },
+  {
+   "name": "NOC",
+   "base": "0x40007000",
+   "span": "0x1000",
+   "note": "Packet ingress adapter + 4-port router with clock-domain crossing (docs/spec/noc.md)",
+   "regs": [
+    {
+     "name": "CTRL",
+     "off": "0x00",
+     "access": "RW",
+     "desc": "[0] ENABLE (router accepts packets, reset 0) [1] ROUTE (DMA stream goes to the NoC instead of the external ports; ignored while DSP ROUTE is set)"
+    },
+    {
+     "name": "STATUS",
+     "off": "0x04",
+     "access": "RO",
+     "desc": "[0] LINK_UP (enable seen in the egress clock domain) [1] WR_FULL (router buffer full, ingress stalled)"
+    },
+    {
+     "name": "PKTS_IN",
+     "off": "0x08",
+     "access": "RO",
+     "desc": "packets accepted into the router"
+    },
+    {
+     "name": "WORDS_IN",
+     "off": "0x0C",
+     "access": "RO",
+     "desc": "words accepted into the router"
+    },
+    {
+     "name": "DROP_HDR",
+     "off": "0x10",
+     "access": "RO",
+     "desc": "packets dropped for a bad header (reserved bits set)"
+    },
+    {
+     "name": "MALFORMED",
+     "off": "0x14",
+     "access": "RO",
+     "desc": "router-reported malformed words (stray or truncated), saturating 16 bit"
+    }
+   ]
+  },
+  {
+   "name": "CRYPTO",
+   "base": "0x40006000",
+   "span": "0x1000",
+   "note": "AES-128-GCM engine (VHDL, exported) behind a key/nonce/release policy wrapper (docs/spec/crypto.md)",
+   "regs": [
+    {
+     "name": "CTRL",
+     "off": "0x00",
+     "access": "RW",
+     "desc": "[0] START (self-clears; needs key, idle) [1] DECRYPT (mode latched at START, reset 0 = encrypt) [2] ZEROIZE (wipes key, counter, buffers and the engine copy; allowed any time) [3] CLEAR (clears DONE, AUTH_FAIL, ERR)"
+    },
+    {
+     "name": "STATUS",
+     "off": "0x04",
+     "access": "RO",
+     "desc": "[0] BUSY [1] DONE (sticky) [2] AUTH_FAIL (sticky) [3] KEY_VALID [4] IN_READY (engine wants a block and DIN is empty) [5] IN_IS_AAD [6] OUT_AVAIL (a released output block can be read) [7] ERR (sticky) [11:8] ERRCODE (1 busy, 2 no key, 3 length, 4 nonce exhausted, 5 key rejected, 6 bad block write) [12] ZEROIZING"
+    },
+    {
+     "name": "AAD_LEN",
+     "off": "0x08",
+     "access": "RW",
+     "desc": "AAD bytes, 0..4095, checked at START"
+    },
+    {
+     "name": "DATA_LEN",
+     "off": "0x0C",
+     "access": "RW",
+     "desc": "data bytes, 0..64 (output is buffered in a private 4 block buffer), checked at START"
+    },
+    {
+     "name": "KEY0",
+     "off": "0x10",
+     "access": "WO",
+     "desc": "key bits 127:96, write only, reads give a bus error. Key writes are rejected while KEY_VALID or BUSY (ZEROIZE first)"
+    },
+    {
+     "name": "KEY1",
+     "off": "0x14",
+     "access": "WO",
+     "desc": "key bits 95:64"
+    },
+    {
+     "name": "KEY2",
+     "off": "0x18",
+     "access": "WO",
+     "desc": "key bits 63:32"
+    },
+    {
+     "name": "KEY3",
+     "off": "0x1C",
+     "access": "WO",
+     "desc": "key bits 31:0. KEY_VALID sets once all four words were written"
+    },
+    {
+     "name": "IV_FIXED",
+     "off": "0x20",
+     "access": "RW",
+     "desc": "32 bit fixed field of the encrypt IV, locked while KEY_VALID"
+    },
+    {
+     "name": "IV_IN0",
+     "off": "0x24",
+     "access": "RW",
+     "desc": "decrypt IV bits 95:64"
+    },
+    {
+     "name": "IV_IN1",
+     "off": "0x28",
+     "access": "RW",
+     "desc": "decrypt IV bits 63:32"
+    },
+    {
+     "name": "IV_IN2",
+     "off": "0x2C",
+     "access": "RW",
+     "desc": "decrypt IV bits 31:0"
+    },
+    {
+     "name": "IV_USED0",
+     "off": "0x30",
+     "access": "RO",
+     "desc": "IV used by the last encrypt, bits 95:64"
+    },
+    {
+     "name": "IV_USED1",
+     "off": "0x34",
+     "access": "RO",
+     "desc": "bits 63:32"
+    },
+    {
+     "name": "IV_USED2",
+     "off": "0x38",
+     "access": "RO",
+     "desc": "bits 31:0"
+    },
+    {
+     "name": "NONCE_CTR",
+     "off": "0x3C",
+     "access": "RO",
+     "desc": "low 32 bits of the hardware encrypt counter (IV = IV_FIXED : 64 bit counter, +1 per encrypt START, never reused for a loaded key)"
+    },
+    {
+     "name": "TAG_IN0",
+     "off": "0x40",
+     "access": "RW",
+     "desc": "expected tag for decrypt, bits 127:96"
+    },
+    {
+     "name": "TAG_IN1",
+     "off": "0x44",
+     "access": "RW",
+     "desc": "95:64"
+    },
+    {
+     "name": "TAG_IN2",
+     "off": "0x48",
+     "access": "RW",
+     "desc": "63:32"
+    },
+    {
+     "name": "TAG_IN3",
+     "off": "0x4C",
+     "access": "RW",
+     "desc": "31:0"
+    },
+    {
+     "name": "TAG_OUT0",
+     "off": "0x50",
+     "access": "RO",
+     "desc": "tag of the last encrypt, bits 127:96. Reads 0 after decrypt (no tag oracle)"
+    },
+    {
+     "name": "TAG_OUT1",
+     "off": "0x54",
+     "access": "RO",
+     "desc": "95:64"
+    },
+    {
+     "name": "TAG_OUT2",
+     "off": "0x58",
+     "access": "RO",
+     "desc": "63:32"
+    },
+    {
+     "name": "TAG_OUT3",
+     "off": "0x5C",
+     "access": "RO",
+     "desc": "31:0"
+    },
+    {
+     "name": "DIN0",
+     "off": "0x60",
+     "access": "WO",
+     "desc": "input block bits 127:96 (big endian bytes)"
+    },
+    {
+     "name": "DIN1",
+     "off": "0x64",
+     "access": "WO",
+     "desc": "95:64"
+    },
+    {
+     "name": "DIN2",
+     "off": "0x68",
+     "access": "WO",
+     "desc": "63:32"
+    },
+    {
+     "name": "DIN3",
+     "off": "0x6C",
+     "access": "WO",
+     "desc": "31:0, the write submits the block"
+    },
+    {
+     "name": "DOUT0",
+     "off": "0x70",
+     "access": "RO",
+     "desc": "output block bits 127:96. Decrypt output is released only after the tag matched, otherwise it reads 0 with a bus error"
+    },
+    {
+     "name": "DOUT1",
+     "off": "0x74",
+     "access": "RO",
+     "desc": "95:64"
+    },
+    {
+     "name": "DOUT2",
+     "off": "0x78",
+     "access": "RO",
+     "desc": "63:32"
+    },
+    {
+     "name": "DOUT3",
+     "off": "0x7C",
+     "access": "RO",
+     "desc": "31:0, the read pops the block"
+    },
+    {
+     "name": "DOUT_BYTES",
+     "off": "0x80",
+     "access": "RO",
+     "desc": "valid bytes in the current output block (1..16), 0 if none"
+    },
+    {
+     "name": "VERSION",
+     "off": "0x84",
+     "access": "RO",
+     "desc": "0xC0DE0001"
+    }
+   ]
+  },
+  {
+   "name": "SHA256",
+   "base": "0x4000A000",
+   "span": "0x1000",
+   "note": "SHA-256 block accelerator, software pads (docs/spec/boot.md)",
+   "regs": [
+    {
+     "name": "CTRL",
+     "off": "0x00",
+     "access": "WO",
+     "desc": "[0] START: process the 16 BLOCK words as one 512 bit block (ignored and bus error while BUSY) [1] INIT: restart from the standard IV before this block"
+    },
+    {
+     "name": "STATUS",
+     "off": "0x04",
+     "access": "RO",
+     "desc": "[0] BUSY (64 clocks per block)"
+    },
+    {
+     "name": "BLOCK0",
+     "off": "0x10",
+     "access": "RW",
+     "desc": "message block word 0 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "BLOCK1",
+     "off": "0x14",
+     "access": "RW",
+     "desc": "message block word 1 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "BLOCK2",
+     "off": "0x18",
+     "access": "RW",
+     "desc": "message block word 2 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "BLOCK3",
+     "off": "0x1C",
+     "access": "RW",
+     "desc": "message block word 3 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "BLOCK4",
+     "off": "0x20",
+     "access": "RW",
+     "desc": "message block word 4 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "BLOCK5",
+     "off": "0x24",
+     "access": "RW",
+     "desc": "message block word 5 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "BLOCK6",
+     "off": "0x28",
+     "access": "RW",
+     "desc": "message block word 6 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "BLOCK7",
+     "off": "0x2C",
+     "access": "RW",
+     "desc": "message block word 7 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "BLOCK8",
+     "off": "0x30",
+     "access": "RW",
+     "desc": "message block word 8 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "BLOCK9",
+     "off": "0x34",
+     "access": "RW",
+     "desc": "message block word 9 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "BLOCK10",
+     "off": "0x38",
+     "access": "RW",
+     "desc": "message block word 10 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "BLOCK11",
+     "off": "0x3C",
+     "access": "RW",
+     "desc": "message block word 11 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "BLOCK12",
+     "off": "0x40",
+     "access": "RW",
+     "desc": "message block word 12 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "BLOCK13",
+     "off": "0x44",
+     "access": "RW",
+     "desc": "message block word 13 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "BLOCK14",
+     "off": "0x48",
+     "access": "RW",
+     "desc": "message block word 14 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "BLOCK15",
+     "off": "0x4C",
+     "access": "RW",
+     "desc": "message block word 15 (word 0 first, big endian byte order within the word). Writes while BUSY are rejected"
+    },
+    {
+     "name": "DIGEST0",
+     "off": "0x50",
+     "access": "RO",
+     "desc": "digest word 0, valid when BUSY is 0; reads while BUSY return a bus error"
+    },
+    {
+     "name": "DIGEST1",
+     "off": "0x54",
+     "access": "RO",
+     "desc": "digest word 1, valid when BUSY is 0; reads while BUSY return a bus error"
+    },
+    {
+     "name": "DIGEST2",
+     "off": "0x58",
+     "access": "RO",
+     "desc": "digest word 2, valid when BUSY is 0; reads while BUSY return a bus error"
+    },
+    {
+     "name": "DIGEST3",
+     "off": "0x5C",
+     "access": "RO",
+     "desc": "digest word 3, valid when BUSY is 0; reads while BUSY return a bus error"
+    },
+    {
+     "name": "DIGEST4",
+     "off": "0x60",
+     "access": "RO",
+     "desc": "digest word 4, valid when BUSY is 0; reads while BUSY return a bus error"
+    },
+    {
+     "name": "DIGEST5",
+     "off": "0x64",
+     "access": "RO",
+     "desc": "digest word 5, valid when BUSY is 0; reads while BUSY return a bus error"
+    },
+    {
+     "name": "DIGEST6",
+     "off": "0x68",
+     "access": "RO",
+     "desc": "digest word 6, valid when BUSY is 0; reads while BUSY return a bus error"
+    },
+    {
+     "name": "DIGEST7",
+     "off": "0x6C",
+     "access": "RO",
+     "desc": "digest word 7, valid when BUSY is 0; reads while BUSY return a bus error"
+    },
+    {
+     "name": "VERSION",
+     "off": "0x70",
+     "access": "RO",
+     "desc": "0x5A256001"
+    }
+   ]
+  },
+  {
+   "name": "BOOTCTL",
+   "base": "0x4000B000",
+   "span": "0x1000",
+   "note": "Boot status, anti-rollback counter and boot lock (docs/spec/boot.md)",
+   "regs": [
+    {
+     "name": "REASON",
+     "off": "0x00",
+     "access": "RW",
+     "desc": "boot reason code (0 ok, see docs/spec/boot.md). Writable only before LOCK"
+    },
+    {
+     "name": "STATE",
+     "off": "0x04",
+     "access": "RW",
+     "desc": "0 = boot ROM running, 1 = image verified and started. Writable only before LOCK"
+    },
+    {
+     "name": "LOCK",
+     "off": "0x08",
+     "access": "RW",
+     "desc": "write 1 to lock every boot register until the next reset (sticky, cannot be cleared by software)"
+    },
+    {
+     "name": "ROLLBACK",
+     "off": "0x0C",
+     "access": "RW",
+     "desc": "anti-rollback version counter. Not cleared by reset (OTP-like model). Writes need LOCK=0 and a value not below the current one, otherwise bus error"
+    },
+    {
+     "name": "CYCLES",
+     "off": "0x10",
+     "access": "RO",
+     "desc": "clock cycles since reset (saturating)"
+    },
+    {
+     "name": "BOOT_CYCLES",
+     "off": "0x14",
+     "access": "RW",
+     "desc": "cycles at hand-over to the image, stored by the ROM. Writable only before LOCK"
+    },
+    {
+     "name": "IMG_VERSION",
+     "off": "0x18",
+     "access": "RW",
+     "desc": "version of the image that was started. Writable only before LOCK"
+    },
+    {
+     "name": "VERSION",
+     "off": "0x1C",
+     "access": "RO",
+     "desc": "0xB0070001"
+    }
+   ]
+  },
+  {
+   "name": "WDT",
+   "base": "0x40008000",
+   "span": "0x1000",
+   "note": "Watchdog: reset supervision (docs/spec/wdt.md)",
+   "regs": [
+    {
+     "name": "CTRL",
+     "off": "0x00",
+     "access": "RW",
+     "desc": "[0] EN: write 1 to arm (loads the counter). Cannot be cleared except by reset"
+    },
+    {
+     "name": "LOAD",
+     "off": "0x04",
+     "access": "RW",
+     "desc": "timeout in clocks, minimum 16 (smaller value, partial strobe or write while armed: bus error, value unchanged). Reset value 0x00100000"
+    },
+    {
+     "name": "FEED",
+     "off": "0x08",
+     "access": "WO",
+     "desc": "write 0x5EEDF00D (full word) to reload the counter. Any other value: bus error, BADFEED counts it, no reload. Reads: bus error"
+    },
+    {
+     "name": "COUNT",
+     "off": "0x0C",
+     "access": "RO",
+     "desc": "clocks left before the watchdog reset"
+    },
+    {
+     "name": "STATUS",
+     "off": "0x10",
+     "access": "RW1C",
+     "desc": "[0] CAUSE: last reset was a watchdog reset (set by it, survives it, cleared by writing 1 or by power on), [15:8] number of watchdog resets since power on (saturating)"
+    },
+    {
+     "name": "BADFEED",
+     "off": "0x14",
+     "access": "RO",
+     "desc": "count of rejected FEED writes (saturating at 255), cleared by any reset"
+    },
+    {
+     "name": "VERSION",
+     "off": "0x18",
+     "access": "RO",
+     "desc": "0x0DC00001"
+    }
+   ]
+  },
+  {
+   "name": "SYSINFO",
+   "base": "0x40009000",
+   "span": "0x1000",
+   "note": "ID, scratch, bus error log (not in blueprint example map)",
+   "regs": [
+    {
+     "name": "ID",
+     "off": "0x00",
+     "access": "RO",
+     "desc": "0xA0E10001"
+    },
+    {
+     "name": "VERSION",
+     "off": "0x04",
+     "access": "RO",
+     "desc": "milestone version, 0x00000700 = I7 (watchdog added; I7 full system in progress)"
+    },
+    {
+     "name": "SCRATCH",
+     "off": "0x08",
+     "access": "RW",
+     "desc": "scratch"
+    },
+    {
+     "name": "STATUS",
+     "off": "0x0C",
+     "access": "RW1C",
+     "desc": "[0] BUS_ERR sticky (write 1 to clear)"
+    },
+    {
+     "name": "ERR_ADDR",
+     "off": "0x10",
+     "access": "RO",
+     "desc": "address of first bus error since last clear"
+    },
+    {
+     "name": "HEARTBEAT",
+     "off": "0x14",
+     "access": "RO",
+     "desc": "free-running clock counter"
+    },
+    {
+     "name": "SCR_WRITES",
+     "off": "0x18",
+     "access": "RO",
+     "desc": "number of writes accepted by SCRATCH (diagnostic: proves each store happened exactly once)"
+    },
+    {
+     "name": "SCR_READS",
+     "off": "0x1C",
+     "access": "RO",
+     "desc": "number of reads of SCRATCH"
+    }
+   ]
+  }
+ ],
+ "reserved": [
+  {
+   "name": "PROBE",
+   "base": "0x4000C000"
+  }
+ ]
+}
